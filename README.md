@@ -109,7 +109,7 @@ pip install https://s3-us-west-2.amazonaws.com/ai2-s3-scispacy/releases/v0.5.4/e
 
 # Add your API keys
 cp .env.example .env
-# Edit .env and add TWITTER_API_KEY
+# Optionally configure X search in backend/.env
 
 # Start API server
 uvicorn main:app --reload
@@ -121,7 +121,7 @@ venv\Scripts\python.exe -m streamlit run dashboard.py
 ### Environment Variables
 - `DATABASE_URL` = Local postgres URL, or Render database URL (the app automatically converts public hostnames to internal hostnames to prevent SSL drops).
 - `REDIS_URL` = Local Redis URL, or Render Key-Value internal URL.
-- `TWITTER_API_KEY` = Optional premium Twitter API key (from twitterapi.io).
+- Optional X search: set `TWITTER_SEARCH_PROVIDER=blipbird` and `BLIPBIRD_API_KEY` in `backend/.env`. One page of posts is billed before the local result limit. Remove both variables to restore the legacy `TWITTER_API_KEY` configuration. TwitterAPI.io has shut down.
 - `REDDIT_USER_AGENT` = Custom user agent header (e.g. `DrishtiAI/1.0`) to retrieve live Reddit posts for free without API keys.
 - `GEMINI_API_KEY` = Optional Google Gemini API key to enable generative Clinical Safety Summary Reports.
 

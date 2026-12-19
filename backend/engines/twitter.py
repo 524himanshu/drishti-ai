@@ -13,31 +13,42 @@ class TwitterEngine(BaseEngine):
 
     def __init__(self, project_id: str, keywords: List[str]):
         super().__init__(project_id, keywords)
-        self.api_key = os.getenv("TWITTER_API_KEY")
+        provider = os.getenv("TWITTER_SEARCH_PROVIDER", "twitterapi").strip().lower()
+        if provider == "blipbird":
+            self.url = "https://api.blipbird.com/twitter/tweet/advanced_search"
+            self.api_key = os.getenv("BLIPBIRD_API_KEY", "").strip()
+        else:
+            self.url = self.BASE_URL
+            self.api_key = os.getenv("TWITTER_API_KEY") if provider == "twitterapi" else None
 
     def get_latency_mode(self) -> str:
         return "realtime"
 
     def fetch(self, limit: int = 50) -> List[StandardPost]:
+        if limit <= 0:
+            return []
         posts = []
         query = " OR ".join(self.keywords) + " lang:en -is:retweet"
 
         headers = {
             "X-API-Key": self.api_key
         }
-        params = {
-            "query": query,
-            "maxResults": min(limit, 100)
-        }
+        params = {"query": query}
+        if self.url == self.BASE_URL:
+            params["maxResults"] = min(limit, 100)
+        else:
+            params["queryType"] = "Latest"
 
         try:
             if self.api_key and "placeholder" not in self.api_key and not self.api_key.startswith("your_"):
-                response = requests.get(self.BASE_URL, headers=headers, params=params, timeout=10)
+                response = requests.get(
+                    self.url, headers=headers, params=params, timeout=10, allow_redirects=False
+                )
                 response.raise_for_status()
                 data = response.json()
                 tweets = data.get("tweets", [])
 
-                for tweet in tweets:
+                for tweet in tweets[:min(limit, 100)]:
                     post = self.normalize(
                         raw_id=tweet["id"],
                         source="twitter",
