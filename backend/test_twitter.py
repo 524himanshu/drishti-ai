@@ -41,3 +41,41 @@ class TwitterEngineTests(unittest.TestCase):
         get.assert_called_once()
         self.assertEqual(get.call_args.args[0], TwitterEngine.BASE_URL)
         self.assertEqual(get.call_args.kwargs["headers"]["X-API-Key"], "old")
+
+    def test_anonymous_and_wrong_tokens_never_start_paid_reads(self, get):
+        os.environ.update(TWITTER_SEARCH_PROVIDER="blipbird", BLIPBIRD_API_KEY="new")
+        engine = TwitterEngine("demo", ["term"])
+        self.assertEqual(engine.fetch_for_ingest(None, 10), [])
+        os.environ["X_INGEST_TOKEN"] = "operator"
+        for token in (None, "", "wrong", "new"):
+            self.assertEqual(engine.fetch_for_ingest(token, 10), [])
+            self.assertEqual(engine.status, "operator_token_required")
+        os.environ["X_INGEST_TOKEN"] = "new"
+        self.assertEqual(engine.fetch_for_ingest("new", 10), [])
+        get.assert_not_called()
+
+    def test_retry_of_authorized_ingest_uses_one_search(self, get):
+        os.environ.update(TWITTER_SEARCH_PROVIDER="blipbird", BLIPBIRD_API_KEY="new",
+                          X_INGEST_TOKEN="operator")
+        get.return_value.json.return_value = {"tweets": []}
+        with patch("engines.twitter._next_ingest", 0.0):
+            engine = TwitterEngine("demo", ["term"])
+            engine.fetch_for_ingest("operator", 10)
+            self.assertEqual(engine.status, "ok")
+            retry = TwitterEngine("demo", ["term"])
+            retry.fetch_for_ingest("operator", 10)
+            self.assertEqual(retry.status, "cooldown")
+        get.assert_called_once()
+        self.assertEqual(get.call_args.kwargs["headers"], {"X-API-Key": "new"})
+
+    def test_distinguishes_configuration_and_search_errors_from_empty_results(self, get):
+        os.environ["TWITTER_SEARCH_PROVIDER"] = "typo"
+        engine = TwitterEngine("demo", ["term"])
+        engine.fetch(10)
+        self.assertEqual(engine.status, "invalid_provider")
+        get.assert_not_called()
+        os.environ.update(TWITTER_SEARCH_PROVIDER="blipbird", BLIPBIRD_API_KEY="new")
+        get.return_value.json.return_value = {"status": "error"}
+        engine = TwitterEngine("demo", ["term"])
+        self.assertEqual(engine.fetch(10), [])
+        self.assertEqual(engine.status, "search_failed")
