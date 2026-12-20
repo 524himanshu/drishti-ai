@@ -68,6 +68,47 @@ class TwitterEngineTests(unittest.TestCase):
         get.assert_called_once()
         self.assertEqual(get.call_args.kwargs["headers"], {"X-API-Key": "new"})
 
+    def test_slow_timeout_blocks_overlaps_and_starts_cooldown_on_completion(self, get):
+        os.environ.update(TWITTER_SEARCH_PROVIDER="blipbird", BLIPBIRD_API_KEY="new",
+                          X_INGEST_TOKEN="operator")
+        first = TwitterEngine("demo", ["term"])
+        overlap = TwitterEngine("demo", ["term"])
+        retry = TwitterEngine("demo", ["term"])
+        get.return_value.json.return_value = {"tweets": []}
+        with patch("engines.twitter._next_ingest", 0.0), patch("engines.twitter.time.monotonic") as clock:
+            def slow_search(*args, **kwargs):
+                get.side_effect = None
+                clock.return_value = 165.0
+                overlap.fetch_for_ingest("operator", 10)
+                raise TimeoutError("response lost")
+
+            clock.return_value = 100.0
+            get.side_effect = slow_search
+            first.fetch_for_ingest("operator", 10)
+            self.assertEqual(first.status, "search_failed")
+            self.assertEqual(overlap.status, "cooldown")
+            clock.return_value = 224.0
+            retry.fetch_for_ingest("operator", 10)
+            self.assertEqual(retry.status, "cooldown")
+            get.assert_called_once()
+            clock.return_value = 225.0
+            retry.fetch_for_ingest("operator", 10)
+            self.assertEqual(retry.status, "ok")
+            self.assertEqual(get.call_count, 2)
+
+    def test_zero_limit_does_not_consume_paid_search_slot(self, get):
+        os.environ.update(TWITTER_SEARCH_PROVIDER="blipbird", BLIPBIRD_API_KEY="new",
+                          X_INGEST_TOKEN="operator")
+        get.return_value.json.return_value = {"tweets": []}
+        with patch("engines.twitter._next_ingest", 0.0):
+            engine = TwitterEngine("demo", ["term"])
+            engine.fetch_for_ingest("operator", 0)
+            self.assertEqual(engine.status, "skipped")
+            get.assert_not_called()
+            engine.fetch_for_ingest("operator", 10)
+            self.assertEqual(engine.status, "ok")
+            get.assert_called_once()
+
     def test_distinguishes_configuration_and_search_errors_from_empty_results(self, get):
         os.environ["TWITTER_SEARCH_PROVIDER"] = "typo"
         engine = TwitterEngine("demo", ["term"])

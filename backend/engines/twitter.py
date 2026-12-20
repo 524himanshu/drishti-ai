@@ -45,12 +45,21 @@ class TwitterEngine(BaseEngine):
             if not self.api_key:
                 self.status = "missing_key"
                 return []
+            if limit <= 0:
+                self.status = "skipped"
+                return []
             with _ingest_lock:
-                now = time.monotonic()
-                if now < _next_ingest:
+                if time.monotonic() < _next_ingest:
                     self.status = "cooldown"
                     return []
-                _next_ingest = now + 60
+                # Reserve the slot during I/O without blocking other demo calls.
+                _next_ingest = float("inf")
+            try:
+                return self.fetch(limit)
+            finally:
+                # A lost response may still have cost a paid search.
+                with _ingest_lock:
+                    _next_ingest = time.monotonic() + 60
         return self.fetch(limit)
 
     def fetch(self, limit: int = 50) -> List[StandardPost]:

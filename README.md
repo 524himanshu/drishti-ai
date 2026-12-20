@@ -121,9 +121,9 @@ venv\Scripts\python.exe -m streamlit run dashboard.py
 ### Environment Variables
 - `DATABASE_URL` = Local postgres URL, or Render database URL (the app automatically converts public hostnames to internal hostnames to prevent SSL drops).
 - `REDIS_URL` = Local Redis URL, or Render Key-Value internal URL.
-- Optional X search: set `TWITTER_SEARCH_PROVIDER=blipbird` and `BLIPBIRD_API_KEY` in `backend/.env`. One page of posts is billed before the local result limit. Remove both variables to restore the legacy `TWITTER_API_KEY` configuration. TwitterAPI.io has shut down.
+- Optional X search: set `TWITTER_SEARCH_PROVIDER=blipbird` and `BLIPBIRD_API_KEY` in `backend/.env`. Each successful live search bills one page before the local result limit, with a minimum charge even for an empty page. Remove both variables to restore the legacy `TWITTER_API_KEY` configuration. TwitterAPI.io has shut down.
 - For paid searches on `POST /ingest/test`, also set a separate random `X_INGEST_TOKEN` on the server. An operator must send that value in the `X-Ingest-Token` header over HTTPS. Never send the provider key to this route. Calls from the demo dashboard omit the header and skip paid X reads. Reddit can still run.
-- Check `x_status` in the response. Only `ok` means the search succeeded. Each worker admits one paid attempt per minute for this fixed query. This local cooldown does not coordinate separate workers. The demo samples at most ten posts from the latest page and does not backfill older matches.
+- Check `x_status` in the response. Only `ok` means the search succeeded. Each worker returns `cooldown` while the fixed search is running and for 60 seconds after it finishes, even on timeout. A lost response may still be billed. Separate workers do not share this cooldown. The demo samples at most ten posts from the latest page and does not backfill older matches.
 - `REDDIT_USER_AGENT` = Custom user agent header (e.g. `DrishtiAI/1.0`) to retrieve live Reddit posts for free without API keys.
 - `GEMINI_API_KEY` = Optional Google Gemini API key to enable generative Clinical Safety Summary Reports.
 
