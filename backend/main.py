@@ -1,6 +1,6 @@
 from ingestion import save_posts, process_unprocessed_posts
 from routers.signals import router as signals_router
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, Header
 from sqlalchemy.orm import Session
 from database import engine, Base, get_db
 from models.post import Post
@@ -132,18 +132,22 @@ def cleanup(db: Session = Depends(get_db)):
     }
 
 @app.post("/ingest/test")
-def test_ingest(db: Session = Depends(get_db)):
+def test_ingest(
+    db: Session = Depends(get_db),
+    x_ingest_token: str | None = Header(default=None),
+):
     keywords = ["metformin nausea", "ozempic side effects", "drug reaction", "adverse reaction medication", "hospitalized after taking"]
     
     twitter_engine = TwitterEngine(project_id="test-project", keywords=keywords)
     reddit_engine = RedditEngine(project_id="test-project", keywords=keywords)
     
     posts = []
-    posts.extend(twitter_engine.fetch(limit=10))
+    posts.extend(twitter_engine.fetch_for_ingest(x_ingest_token, limit=10))
     posts.extend(reddit_engine.fetch(limit=10))
     
     result = save_posts(posts, db)
     return {
+        "x_status": twitter_engine.status,
         "fetched": len(posts),
         "saved": result["saved"],
         "skipped": result["skipped"]
